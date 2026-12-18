@@ -364,6 +364,7 @@ public:
 
 		bool is_resolve_buffer = false;
 		bool is_discardable = false;
+		uint64_t allocation_bytes = 0;
 		bool is_subsampled = false;
 		bool has_initial_data = false;
 		bool pending_clear = false;

@@ -1765,7 +1765,8 @@ RID RenderingDevice::texture_create(const TextureFormat &p_format, const Texture
 		_texture_make_mutable(&texture, RID());
 	}
 
-	texture_memory += driver->texture_get_allocation_size(texture.driver_id);
+	texture.allocation_bytes = driver->texture_get_allocation_size(texture.driver_id);
+	texture_memory += texture.allocation_bytes;
 
 	RID id = texture_owner.make_rid(texture);
 #ifdef DEV_ENABLED
@@ -1800,6 +1801,7 @@ RID RenderingDevice::texture_create_shared(const TextureView &p_view, RID p_with
 	// Create view.
 
 	Texture texture = *src_texture;
+	texture.allocation_bytes = 0;
 	texture.slice_trackers = nullptr;
 	texture.shared_fallback = nullptr;
 
@@ -1953,6 +1955,7 @@ RID RenderingDevice::texture_create_shared_from_slice(const TextureView &p_view,
 	}
 
 	Texture texture = *src_texture;
+	texture.allocation_bytes = 0;
 	texture.slice_trackers = nullptr;
 	texture.shared_fallback = nullptr;
 
@@ -8154,7 +8157,7 @@ void RenderingDevice::_free_pending_resources(int p_frame) {
 
 		_texture_free_shared_fallback(texture);
 
-		texture_memory -= driver->texture_get_allocation_size(texture->driver_id);
+		texture_memory -= texture->allocation_bytes;
 		driver->texture_free(texture->driver_id);
 
 		frames[p_frame].textures_to_dispose_of.pop_front();
