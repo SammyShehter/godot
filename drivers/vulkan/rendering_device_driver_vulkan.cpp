@@ -4460,10 +4460,33 @@ RDD::ShaderID RenderingDeviceDriverVulkan::shader_create_from_container(const Re
 				print_line("re-spirv failed to parse the shader, skipping optimization.");
 #endif
 				if (store_respv) {
+#ifdef MUDLINE_LINUX
+					shader_info.respv_stage_shaders.push_back(nullptr);
+#else
 					shader_info.respv_stage_shaders.push_back(respv::Shader());
+#endif
 				}
 			} else if (store_respv) {
+#ifdef MUDLINE_LINUX
+				std::shared_ptr<const respv::Shader> parsed;
+				if (shader.shader_stage == SHADER_STAGE_VERTEX && !respv_shader.inlinedSpirvWords.empty()) {
+					const uint32_t slot = hash_murmur3_buffer(decoded_spirv.ptr(), decoded_spirv.size()) % RESPV_CACHE_SIZE;
+					{
+						MutexLock lock(respv_cache_mutex);
+						parsed = respv_cache[slot].lock();
+					}
+					if (!parsed || parsed->inlinedSpirvWords != respv_shader.inlinedSpirvWords) {
+						parsed = std::make_shared<respv::Shader>(respv_shader);
+						MutexLock lock(respv_cache_mutex);
+						respv_cache[slot] = parsed;
+					}
+				} else {
+					parsed = std::make_shared<respv::Shader>(respv_shader);
+				}
+				shader_info.respv_stage_shaders.push_back(parsed);
+#else
 				shader_info.respv_stage_shaders.push_back(respv_shader);
+#endif
 			} else {
 				std::vector<uint8_t> respv_optimized_data;
 				if (respv::Optimizer::run(respv_shader, nullptr, 0, respv_optimized_data)) {
@@ -6206,7 +6229,11 @@ RDD::PipelineID RenderingDeviceDriverVulkan::render_pipeline_create(
 
 		if (p_specialization_constants.size()) {
 			bool use_pipeline_spec_constants = true;
+#ifdef MUDLINE_LINUX
+			if ((i < shader_info->respv_stage_shaders.size()) && shader_info->respv_stage_shaders[i] != nullptr) {
+#else
 			if ((i < shader_info->respv_stage_shaders.size()) && !shader_info->respv_stage_shaders[i].empty()) {
+#endif
 #if RECORD_PIPELINE_STATISTICS
 				uint64_t respv_start_time = OS::get_singleton()->get_ticks_usec();
 #endif
@@ -6222,7 +6249,11 @@ RDD::PipelineID RenderingDeviceDriverVulkan::render_pipeline_create(
 #if RESPV_DONT_REMOVE_DEAD_CODE
 				respv_options.removeDeadCode = false;
 #endif
+#ifdef MUDLINE_LINUX
+				if (respv::Optimizer::run(*shader_info->respv_stage_shaders[i], respv_spec_constants.ptr(), respv_spec_constants.size(), respv_optimized_data, respv_options)) {
+#else
 				if (respv::Optimizer::run(shader_info->respv_stage_shaders[i], respv_spec_constants.ptr(), respv_spec_constants.size(), respv_optimized_data, respv_options)) {
+#endif
 #if RESPV_VERBOSE
 					String spec_constants;
 					for (uint32_t j = 0; j < p_specialization_constants.size(); j++) {
@@ -6232,7 +6263,11 @@ RDD::PipelineID RenderingDeviceDriverVulkan::render_pipeline_create(
 						}
 					}
 
+#ifdef MUDLINE_LINUX
+					print_line(vformat("re-spirv transformed the shader from %d bytes to %d bytes with constants %s (%d).", shader_info->respv_stage_shaders[i]->inlinedSpirvWords.size() * sizeof(uint32_t), respv_optimized_data.size(), spec_constants, p_shader.id));
+#else
 					print_line(vformat("re-spirv transformed the shader from %d bytes to %d bytes with constants %s (%d).", shader_info->respv_stage_shaders[i].inlinedSpirvWords.size() * sizeof(uint32_t), respv_optimized_data.size(), spec_constants, p_shader.id));
+#endif
 #endif
 
 					// Create the shader module with the optimized output.

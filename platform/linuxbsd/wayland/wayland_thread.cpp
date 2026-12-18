@@ -3854,14 +3854,25 @@ void WaylandThread::_poll_events_thread(void *p_data) {
 		wl_display_flush(data->wl_display);
 
 		// Wait for the event file descriptor to have new data.
+#ifdef MUDLINE_LINUX
+		int ready;
+		do {
+			ready = poll(&poll_fd, 1, 200);
+		} while (ready == 0 && !data->thread_done.is_set());
+#else
 		poll(&poll_fd, 1, -1);
+#endif
 
 		if (data->thread_done.is_set()) {
 			wl_display_cancel_read(data->wl_display);
 			break;
 		}
 
+#ifdef MUDLINE_LINUX
+		if (ready > 0 && (poll_fd.revents & POLLIN)) {
+#else
 		if (poll_fd.revents | POLLIN) {
+#endif
 			// Load the queues with fresh new data.
 			wl_display_read_events(data->wl_display);
 		} else {

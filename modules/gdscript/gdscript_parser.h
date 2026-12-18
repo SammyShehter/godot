@@ -31,6 +31,9 @@
 #pragma once
 
 #include "gdscript_cache.h"
+#ifdef MUDLINE_ENABLED
+#include <sys/mman.h>
+#endif
 #include "gdscript_tokenizer.h"
 
 #ifdef DEBUG_ENABLED
@@ -1391,6 +1394,33 @@ private:
 	HashMap<String, Ref<GDScriptParserRef>> depended_parsers;
 
 	ClassNode *head = nullptr;
+#ifdef MUDLINE_ENABLED
+	struct SyntaxPage {
+		SyntaxPage *previous;
+		size_t used;
+	};
+	SyntaxPage *syntax_page = nullptr;
+	static constexpr size_t PAGE_BYTES = 128 * 1024;
+
+	template <typename T>
+	T *new_syntax_node() {
+		static_assert(sizeof(T) + sizeof(SyntaxPage) + alignof(T) <= PAGE_BYTES);
+		constexpr size_t mask = alignof(T) - 1;
+		size_t start = syntax_page ? (syntax_page->used + mask) & ~mask : PAGE_BYTES;
+		if (start + sizeof(T) > PAGE_BYTES) {
+			SyntaxPage *page = static_cast<SyntaxPage *>(mmap(nullptr, PAGE_BYTES, PROT_READ | PROT_WRITE, MAP_PRIVATE | MAP_ANON, -1, 0));
+			CRASH_COND(page == MAP_FAILED);
+			memnew_placement(page, SyntaxPage);
+			page->previous = syntax_page;
+			syntax_page = page;
+			start = (sizeof(SyntaxPage) + mask) & ~mask;
+		}
+		syntax_page->used = start + sizeof(T);
+		void *address = reinterpret_cast<uint8_t *>(syntax_page) + start;
+		return memnew_placement(address, T);
+	}
+
+#endif
 	Node *list = nullptr;
 	List<ParserError> errors;
 
@@ -1514,7 +1544,11 @@ private:
 
 	template <typename T>
 	T *alloc_node() {
+#ifdef MUDLINE_ENABLED
+		T *node = new_syntax_node<T>();
+#else
 		T *node = memnew(T);
+#endif
 
 		node->next = list;
 		list = node;
@@ -1529,7 +1563,11 @@ private:
 	// Such nodes don't track their extents as they don't relate to actual tokens.
 	template <typename T>
 	T *alloc_recovery_node() {
+#ifdef MUDLINE_ENABLED
+		T *node = new_syntax_node<T>();
+#else
 		T *node = memnew(T);
+#endif
 		node->next = list;
 		list = node;
 

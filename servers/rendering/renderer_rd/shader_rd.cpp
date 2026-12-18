@@ -793,6 +793,12 @@ void ShaderRD::_compile_version_end(Version *p_version, int p_group) {
 		_save_to_cache(p_version, p_group);
 	}
 #endif
+#ifdef MUDLINE_ENABLED
+
+	for (int variant_id : group_to_variant_map[p_group]) {
+		p_version->variant_data.write[variant_id].clear();
+	}
+#endif
 
 	p_version->valid = true;
 }

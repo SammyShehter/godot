@@ -210,6 +210,7 @@ opts.Add(BoolVariable("metal", "Enable the Metal rendering driver on supported p
 opts.Add(BoolVariable("use_volk", "Use the volk library to load the Vulkan loader dynamically", True))
 opts.Add(BoolVariable("accesskit", "Enable the AccessKit driver for screen reader support", True))
 opts.Add(BoolVariable("angle", "Enable the ANGLE rendering driver for OpenGL ES 3.0 on supported platforms", True))
+opts.Add(BoolVariable("mudline", "Build the Mudline release template for macOS or Linux x86_64", False))
 opts.Add(BoolVariable("sdl", "Enable the SDL3 input driver", True))
 opts.Add(
     EnumVariable(
@@ -730,6 +731,18 @@ if not env["rendering_device"] or not (env["forward_mobile_renderer"] or env["fo
 # Must happen after the flags' definition, as configure is when most flags
 # are actually handled to change compile options, etc.
 detect.configure(env)
+
+if env["mudline"]:
+    if env["target"] != "template_release" or not env["module_gdscript_enabled"] or not env["threads"]:
+        print_error("mudline=yes requires target=template_release with GDScript and threads enabled.")
+        Exit(1)
+    if env["platform"] == "macos" and env["arch"] in ("arm64", "x86_64"):
+        env.Append(CPPDEFINES=["MUDLINE_ENABLED", "MUDLINE_MACOS"])
+    elif env["platform"] == "linuxbsd" and env["arch"] == "x86_64" and sys.platform.startswith("linux"):
+        env.Append(CPPDEFINES=["MUDLINE_ENABLED", "MUDLINE_LINUX"])
+    else:
+        print_error("mudline=yes supports macOS arm64, macOS x86_64 and native Linux x86_64 builds.")
+        Exit(1)
 
 platform_string = env["platform"]
 if env.get("simulator"):

@@ -42,6 +42,9 @@
 #define _DEBUG
 #endif
 #endif
+#ifdef MUDLINE_LINUX
+#include <memory>
+#endif
 #include <thirdparty/re-spirv/re-spirv.h>
 #include <thirdparty/vulkan/vk_mem_alloc.h>
 
@@ -485,12 +488,22 @@ public:
 	/**** SHADER ****/
 	/****************/
 private:
+#ifdef MUDLINE_LINUX
+	BinaryMutex respv_cache_mutex;
+	static constexpr uint32_t RESPV_CACHE_SIZE = 2048;
+	std::weak_ptr<const respv::Shader> respv_cache[RESPV_CACHE_SIZE];
+
+#endif
 	struct ShaderInfo {
 		String name;
 		VkShaderStageFlags vk_push_constant_stages = 0;
 		TightLocalVector<VkPipelineShaderStageCreateInfo> vk_stages_create_info;
 		TightLocalVector<VkDescriptorSetLayout> vk_descriptor_set_layouts;
+#ifdef MUDLINE_LINUX
+		TightLocalVector<std::shared_ptr<const respv::Shader>> respv_stage_shaders;
+#else
 		TightLocalVector<respv::Shader> respv_stage_shaders;
+#endif
 		TightLocalVector<Vector<uint8_t>> spirv_stage_bytes;
 		TightLocalVector<uint64_t> original_stage_size;
 		VkPipelineLayout vk_pipeline_layout = VK_NULL_HANDLE;

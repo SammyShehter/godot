@@ -24,6 +24,9 @@
 
 #include "../SDL_sysjoystick.h"
 #include "SDL_hidapijoystick_c.h"
+#ifdef MUDLINE_LINUX
+#include "SDL_hidapi_rumble.h"
+#endif
 
 #ifdef SDL_JOYSTICK_HIDAPI_STEAMDECK
 
@@ -361,6 +364,17 @@ static void HIDAPI_DriverSteamDeck_SetDevicePlayerIndex(SDL_HIDAPI_Device *devic
 {
 }
 
+#ifdef MUDLINE_LINUX
+void SDL_HIDAPI_SteamDeckOutput(SDL_hid_device *dev, const Uint8 *data, int size)
+{
+    if (size == 1) {
+        FeedDeckLizardWatchdog(dev);
+    } else {
+        SDL_hid_send_feature_report(dev, data, size);
+    }
+}
+
+#endif
 static bool HIDAPI_DriverSteamDeck_UpdateDevice(SDL_HIDAPI_Device *device)
 {
     SDL_DriverSteamDeck_Context *ctx = (SDL_DriverSteamDeck_Context *)device->context;
@@ -380,7 +394,12 @@ static bool HIDAPI_DriverSteamDeck_UpdateDevice(SDL_HIDAPI_Device *device)
 
     if (ctx->watchdog_counter++ > 200) {
         ctx->watchdog_counter = 0;
+#ifdef MUDLINE_LINUX
+        const Uint8 watchdog = 0;
+        if (SDL_HIDAPI_SendRumble(device, &watchdog, 1) < 0 && !FeedDeckLizardWatchdog(device->dev))
+#else
         if (!FeedDeckLizardWatchdog(device->dev))
+#endif
             return false;
     }
 
@@ -439,7 +458,11 @@ static bool HIDAPI_DriverSteamDeck_RumbleJoystick(SDL_HIDAPI_Device *device, SDL
     msg->payload.simpleRumble.nLeftGain = 2;
     msg->payload.simpleRumble.nRightGain = 0;
 
+#ifdef MUDLINE_LINUX
+    rc = SDL_HIDAPI_SendRumble(device, buffer, sizeof(buffer));
+#else
     rc = SDL_hid_send_feature_report(device->dev, buffer, sizeof(buffer));
+#endif
     if (rc != sizeof(buffer))
         return false;
     return true;

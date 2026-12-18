@@ -29,6 +29,11 @@
 /**************************************************************************/
 
 #include "rendering_server_default.h"
+#ifdef MUDLINE_MACOS
+#ifdef METAL_ENABLED
+#include "thirdparty/metal-cpp/Foundation/Foundation.hpp"
+#endif
+#endif
 
 #include "core/object/callable_mp.h"
 #include "core/os/os.h"
@@ -296,6 +301,11 @@ void RenderingServerDefault::finish() {
 			WorkerThreadPool::get_singleton()->wait_for_task_completion(server_task_id);
 			server_task_id = WorkerThreadPool::INVALID_TASK_ID;
 		}
+#ifdef MUDLINE_ENABLED
+		if (RenderingDevice *rd = RenderingDevice::get_singleton()) {
+			rd->make_current();
+		}
+#endif
 		server_thread = Thread::MAIN_ID;
 	} else {
 		_finish();
@@ -419,6 +429,11 @@ void RenderingServerDefault::_thread_loop() {
 
 	while (!exit) {
 		WorkerThreadPool::get_singleton()->yield();
+#ifdef MUDLINE_MACOS
+#ifdef METAL_ENABLED
+		NS::SharedPtr<NS::AutoreleasePool> pool = NS::TransferPtr(NS::AutoreleasePool::alloc()->init());
+#endif
+#endif
 		command_queue.flush_all();
 	}
 
