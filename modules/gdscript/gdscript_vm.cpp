@@ -770,14 +770,22 @@ Variant GDScriptFunction::call(GDScriptInstance *p_instance, const Variant **p_a
 				GET_VARIANT_PTR(b, 1);
 				GET_VARIANT_PTR(dst, 2);
 				// Compute signatures (types of operands) so it can be optimized when matching.
+#ifdef MUDLINE_ENABLED
+				uint32_t op_signature = __atomic_load_n(&_code_ptr[ip + 5], __ATOMIC_ACQUIRE);
+#else
 				uint32_t op_signature = _code_ptr[ip + 5];
+#endif
 				uint32_t actual_signature = (a->get_type() << 8) | (b->get_type());
 
 #ifdef DEBUG_ENABLED
 				if (op == Variant::OP_DIVIDE || op == Variant::OP_MODULE) {
 					// Don't optimize division and modulo since there's not check for division by zero with validated calls.
 					op_signature = 0xFFFF;
+#ifdef MUDLINE_ENABLED
+					__atomic_store_n(&_code_ptr[ip + 5], op_signature, __ATOMIC_RELEASE);
+#else
 					_code_ptr[ip + 5] = op_signature;
+#endif
 				}
 #endif
 
@@ -802,18 +810,32 @@ Variant GDScriptFunction::call(GDScriptInstance *p_instance, const Variant **p_a
 						op_func(a, b, dst);
 
 						// Check again in case another thread already set it.
+#ifdef MUDLINE_ENABLED
+						if (actual_signature != 0 && __atomic_load_n(&_code_ptr[ip + 5], __ATOMIC_ACQUIRE) == 0) {
+#else
 						if (_code_ptr[ip + 5] == 0) {
 							_code_ptr[ip + 5] = actual_signature;
+#endif
 							_code_ptr[ip + 6] = static_cast<int>(ret_type);
+#ifdef MUDLINE_ENABLED
+							memcpy(&_code_ptr[ip + 7], &op_func, sizeof(op_func));
+							__atomic_store_n(&_code_ptr[ip + 5], actual_signature, __ATOMIC_RELEASE);
+#else
 							Variant::ValidatedOperatorEvaluator *tmp = reinterpret_cast<Variant::ValidatedOperatorEvaluator *>(&_code_ptr[ip + 7]);
 							*tmp = op_func;
+#endif
 						}
 					}
 					initializer_mutex.unlock();
 				} else if (likely(op_signature == actual_signature)) {
 					// If the signature matches, we can use the optimized path.
 					Variant::Type ret_type = static_cast<Variant::Type>(_code_ptr[ip + 6]);
+#ifdef MUDLINE_ENABLED
+					Variant::ValidatedOperatorEvaluator op_func;
+					memcpy(&op_func, &_code_ptr[ip + 7], sizeof(op_func));
+#else
 					Variant::ValidatedOperatorEvaluator op_func = *reinterpret_cast<Variant::ValidatedOperatorEvaluator *>(&_code_ptr[ip + 7]);
+#endif
 
 					// Make sure the return value has the correct type.
 					VariantInternal::initialize(dst, ret_type);

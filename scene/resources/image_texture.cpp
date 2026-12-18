@@ -104,7 +104,15 @@ void ImageTexture::update(const Ref<Image> &p_image) {
 	ERR_FAIL_COND_MSG(mipmaps != p_image->has_mipmaps(),
 			"The new image mipmaps configuration must match the texture's image mipmaps configuration");
 
+#ifdef MUDLINE_ENABLED
+	Ref<Image> upload = p_image;
+	if (!RS::get_singleton()->is_on_render_thread()) {
+		upload = Image::create_from_data(p_image->get_width(), p_image->get_height(), p_image->has_mipmaps(), p_image->get_format(), p_image->get_data());
+	}
+	RS::get_singleton()->texture_2d_update(texture, upload);
+#else
 	RS::get_singleton()->texture_2d_update(texture, p_image);
+#endif
 
 	notify_property_list_changed();
 	emit_changed();
@@ -345,7 +353,15 @@ void ImageTextureLayered::update_layer(const Ref<Image> &p_image, int p_layer) {
 	ERR_FAIL_COND_MSG(p_image->get_width() != width || p_image->get_height() != height, "Image size must match texture's image size.");
 	ERR_FAIL_COND_MSG(p_image->has_mipmaps() != mipmaps, "Image mipmap configuration must match texture's image mipmap configuration.");
 	ERR_FAIL_INDEX_MSG(p_layer, layers, "Layer index is out of bounds.");
+#ifdef MUDLINE_ENABLED
+	Ref<Image> upload = p_image;
+	if (!RS::get_singleton()->is_on_render_thread()) {
+		upload = Image::create_from_data(p_image->get_width(), p_image->get_height(), p_image->has_mipmaps(), p_image->get_format(), p_image->get_data());
+	}
+	RS::get_singleton()->texture_2d_update(texture, upload, p_layer);
+#else
 	RS::get_singleton()->texture_2d_update(texture, p_image, p_layer);
+#endif
 }
 
 Ref<Image> ImageTextureLayered::get_layer_data(int p_layer) const {

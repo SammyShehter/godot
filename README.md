@@ -1,5 +1,8 @@
 # Godot Engine
 
+> **[Mudline export templates](MUDLINE.md)** · Unofficial fork of Godot 4.7.2-stable for macOS and Steam Deck.
+> Use the regular Godot editor. Pass `mudline=yes` to SCons to enable the changes in release templates.
+
 <p align="center">
   <a href="https://godotengine.org">
     <img src="misc/logo/logo_outlined.svg" width="400" alt="Godot Engine logo">

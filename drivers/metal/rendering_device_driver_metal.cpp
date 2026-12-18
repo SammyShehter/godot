@@ -991,7 +991,11 @@ bool RenderingDeviceDriverMetal::swap_chain_get_hdr_output_supported(SwapChainID
 void RenderingDeviceDriverMetal::swap_chain_set_max_fps(SwapChainID p_swap_chain, int p_max_fps) {
 	SwapChain *swap_chain = (SwapChain *)(p_swap_chain.id);
 	RenderingContextDriverMetal::Surface *metal_surface = (RenderingContextDriverMetal::Surface *)(swap_chain->surface);
+#ifdef MUDLINE_MACOS
+	metal_surface->set_max_fps(p_max_fps == 60 ? 0 : p_max_fps);
+#else
 	metal_surface->set_max_fps(p_max_fps);
+#endif
 }
 
 void RenderingDeviceDriverMetal::swap_chain_free(SwapChainID p_swap_chain) {

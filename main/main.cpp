@@ -29,6 +29,9 @@
 /**************************************************************************/
 
 #include "main.h"
+#ifdef MUDLINE_ENABLED
+#include "modules/gdscript/gdscript_cache.h"
+#endif
 
 #include "core/config/engine.h"
 #include "core/config/project_settings.h"
@@ -2773,7 +2776,15 @@ Error Main::setup(const char *execpath, int argc, char *argv[], bool p_second_ph
 	}
 
 	if (separate_thread_render == -1) {
+#ifdef MUDLINE_ENABLED
+#ifdef MUDLINE_MACOS
+		separate_thread_render = (int)GLOBAL_DEF("rendering/driver/threads/thread_model", OS::RENDER_SEPARATE_THREAD) == OS::RENDER_SEPARATE_THREAD;
+#else
+		separate_thread_render = (int)GLOBAL_DEF("rendering/driver/threads/thread_model", OS::get_singleton()->get_environment("SteamDeck") == "1" ? OS::RENDER_SEPARATE_THREAD : OS::RENDER_THREAD_SAFE) == OS::RENDER_SEPARATE_THREAD;
+#endif
+#else
 		separate_thread_render = (int)GLOBAL_DEF("rendering/driver/threads/thread_model", OS::RENDER_THREAD_SAFE) == OS::RENDER_SEPARATE_THREAD;
+#endif
 	}
 
 	if (editor || project_manager) {
@@ -4883,6 +4894,9 @@ int Main::start() {
 	}
 #endif
 
+#ifdef MUDLINE_ENABLED
+	GDScriptCache::release_startup_parsers();
+#endif
 	OS::get_singleton()->benchmark_end_measure("Startup", "Main::Start");
 	OS::get_singleton()->benchmark_dump();
 
@@ -5056,6 +5070,19 @@ bool Main::iteration() {
 		Input::get_singleton()->flush_buffered_events();
 	}
 
+#ifdef MUDLINE_ENABLED
+	const bool pace_render = fixed_fps == -1 && Engine::get_singleton()->get_max_fps() == 60 &&
+			!OS::get_singleton()->is_in_low_processor_usage_mode() && DisplayServer::get_singleton()->window_can_draw();
+	uint64_t render_wait = 0;
+	if (pace_render) {
+		uint64_t wait_start = OS::get_singleton()->get_ticks_usec();
+		SceneTree *tree = SceneTree::get_singleton();
+		OS::get_singleton()->add_frame_delay(true, tree && tree->is_accessibility_enabled());
+		render_wait = OS::get_singleton()->get_ticks_usec() - wait_start;
+	}
+	ProjectSettings::get_singleton()->set_meta(SNAME("_mudline_render_wait_us"), render_wait);
+
+#endif
 	uint64_t process_begin = OS::get_singleton()->get_ticks_usec();
 
 	GodotProfileZoneGrouped(_profile_zone, "process");
@@ -5175,7 +5202,13 @@ bool Main::iteration() {
 	bool wake_for_events = scene_tree && scene_tree->is_accessibility_enabled();
 
 	GodotProfileZoneGrouped(_profile_zone, "OS::add_frame_delay");
+#ifdef MUDLINE_ENABLED
+	if (!pace_render) {
+		OS::get_singleton()->add_frame_delay(DisplayServer::get_singleton()->window_can_draw(), wake_for_events);
+	}
+#else
 	OS::get_singleton()->add_frame_delay(DisplayServer::get_singleton()->window_can_draw(), wake_for_events);
+#endif
 
 #ifdef TOOLS_ENABLED
 	if (auto_build_solutions) {

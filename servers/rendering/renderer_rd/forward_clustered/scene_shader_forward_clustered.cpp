@@ -29,6 +29,13 @@
 /**************************************************************************/
 
 #include "scene_shader_forward_clustered.h"
+#ifdef MUDLINE_ENABLED
+#include "core/os/os.h"
+#ifdef MUDLINE_LINUX
+#include <mutex>
+#include <malloc.h>
+#endif
+#endif
 
 #include "core/config/project_settings.h"
 #include "core/math/math_defs.h"
@@ -502,8 +509,36 @@ void SceneShaderForwardClustered::ShaderData::_create_pipeline(PipelineKey p_pip
 	RID shader_rid = get_shader_variant(p_pipeline_key.version, p_pipeline_key.color_pass_flags, p_pipeline_key.ubershader);
 	ERR_FAIL_COND(shader_rid.is_null());
 
+#ifdef MUDLINE_ENABLED
+#ifdef MUDLINE_LINUX
+	static std::mutex large_pipeline;
+	static const bool compact_driver = OS::get_singleton()->get_environment("SteamDeck") == "1";
+	std::unique_lock<std::mutex> slot(large_pipeline, std::defer_lock);
+	if (compact_driver && code.length() > 65536) {
+		slot.lock();
+	}
+#endif
+	const uint64_t pipeline_start = OS::get_singleton()->get_ticks_usec();
+#endif
 	RID pipeline = RD::get_singleton()->render_pipeline_create(shader_rid, p_pipeline_key.framebuffer_format_id, p_pipeline_key.vertex_format_id, primitive_rd, raster_state, multisample_state, depth_stencil_state, blend_state, 0, 0, specialization_constants);
 	ERR_FAIL_COND(pipeline.is_null());
+#ifdef MUDLINE_ENABLED
+#ifdef MUDLINE_LINUX
+	if (slot.owns_lock()) {
+		if (OS::get_singleton()->get_ticks_usec() - pipeline_start > 100000) {
+			malloc_trim(0);
+		}
+		slot.unlock();
+	}
+#endif
+	static const bool report_pipeline = OS::get_singleton()->has_environment("MUDLINE_PIPELINE_TRACE");
+	if (report_pipeline) {
+		print_line("PIPELINE", pipeline_start, OS::get_singleton()->get_ticks_usec() - pipeline_start,
+				path, code.hash(), code.length(), int(p_pipeline_key.version), p_pipeline_key.vertex_format_id,
+				p_pipeline_key.framebuffer_format_id, p_pipeline_key.color_pass_flags, int(p_pipeline_key.ubershader),
+				p_pipeline_key.shader_specialization.packed_0);
+	}
+#endif
 
 	pipeline_hash_map.add_compiled_pipeline(p_pipeline_key.hash(), pipeline);
 }

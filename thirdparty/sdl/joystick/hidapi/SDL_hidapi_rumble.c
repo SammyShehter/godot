@@ -33,6 +33,9 @@ typedef struct SDL_HIDAPI_RumbleRequest
     SDL_HIDAPI_Device *device;
     Uint8 data[2 * USB_PACKET_LENGTH]; // need enough space for the biggest report: dualshock4 is 78 bytes
     int size;
+#ifdef MUDLINE_LINUX
+    bool steamdeck;
+#endif
     SDL_HIDAPI_RumbleSentCallback callback;
     void *userdata;
     struct SDL_HIDAPI_RumbleRequest *prev;
@@ -82,7 +85,18 @@ static int SDLCALL SDL_HIDAPI_RumbleThread(void *data)
 #ifdef DEBUG_RUMBLE
                 HIDAPI_DumpPacket("Rumble packet: size = %d", request->data, request->size);
 #endif
+#ifdef MUDLINE_LINUX
+                #ifdef SDL_JOYSTICK_HIDAPI_STEAMDECK
+                if (request->steamdeck) {
+                    SDL_HIDAPI_SteamDeckOutput(request->device->dev, request->data, request->size);
+                } else
+#endif
+                {
+                    SDL_hid_write(request->device->dev, request->data, request->size);
+                }
+#else
                 SDL_hid_write(request->device->dev, request->data, request->size);
+#endif
             }
             SDL_UnlockMutex(request->device->dev_lock);
             if (request->callback) {
@@ -220,6 +234,11 @@ int SDL_HIDAPI_SendRumbleWithCallbackAndUnlock(SDL_HIDAPI_Device *device, const 
         return -1;
     }
     request->device = device;
+#ifdef MUDLINE_LINUX
+#ifdef SDL_JOYSTICK_HIDAPI_STEAMDECK
+    request->steamdeck = device->driver == &SDL_HIDAPI_DriverSteamDeck;
+#endif
+#endif
     SDL_memcpy(request->data, data, size);
     request->size = size;
     request->callback = callback;

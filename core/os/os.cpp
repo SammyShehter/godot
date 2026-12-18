@@ -29,6 +29,9 @@
 /**************************************************************************/
 
 #include "os.h"
+#ifdef MUDLINE_MACOS
+#include <dispatch/dispatch.h>
+#endif
 
 #include "core/config/project_settings.h"
 #include "core/io/dir_access.h"
@@ -732,7 +735,53 @@ void OS::add_frame_delay(bool p_can_draw, bool p_wake_for_events) {
 		uint64_t current_ticks = get_ticks_usec();
 
 		if (current_ticks < target_ticks) {
+#ifdef MUDLINE_ENABLED
+			if (max_fps == 60 && p_can_draw && !is_in_low_processor_usage_mode()) {
+#ifdef MUDLINE_MACOS
+				constexpr uint64_t guard = 220;
+				const uint64_t remaining = target_ticks - current_ticks;
+				if (remaining > guard) {
+					struct RenderTimer {
+						dispatch_semaphore_t ready = dispatch_semaphore_create(0);
+						dispatch_source_t timer = dispatch_source_create(DISPATCH_SOURCE_TYPE_TIMER, 0, DISPATCH_TIMER_STRICT,
+								dispatch_get_global_queue(QOS_CLASS_USER_INTERACTIVE, 0));
+						RenderTimer() {
+							dispatch_set_context(timer, ready);
+							dispatch_source_set_event_handler_f(timer, [](void *context) {
+								dispatch_semaphore_signal(static_cast<dispatch_semaphore_t>(context));
+							});
+							dispatch_resume(timer);
+						}
+						~RenderTimer() {
+							dispatch_source_cancel(timer);
+							dispatch_release(timer);
+							dispatch_release(ready);
+						}
+					};
+					static RenderTimer clock;
+					dispatch_source_set_timer(clock.timer, dispatch_time(DISPATCH_TIME_NOW, (remaining - guard) * 1000), DISPATCH_TIME_FOREVER, 0);
+					dispatch_semaphore_wait(clock.ready, DISPATCH_TIME_FOREVER);
+				}
+#else
+				constexpr uint64_t guard = 360;
+				const uint64_t remaining = target_ticks - current_ticks;
+				if (remaining > guard) {
+					delay_usec(remaining - guard);
+				}
+#endif
+				while (get_ticks_usec() < target_ticks) {
+#ifdef MUDLINE_MACOS
+					__asm__ volatile("nop");
+#else
+					__asm__ volatile("pause");
+#endif
+				}
+			} else {
+				delay_usec(target_ticks - current_ticks);
+			}
+#else
 			delay_usec(target_ticks - current_ticks);
+#endif
 		}
 
 		current_ticks = get_ticks_usec();

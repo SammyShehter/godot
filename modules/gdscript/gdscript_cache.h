@@ -128,6 +128,9 @@ public:
 	static void add_static_script(Ref<GDScript> p_script);
 	static void remove_static_script(const String &p_fqcn);
 
+#ifdef MUDLINE_ENABLED
+	static void release_startup_parsers();
+#endif
 	static void clear();
 
 	GDScriptCache();

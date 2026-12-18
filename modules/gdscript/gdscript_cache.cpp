@@ -456,6 +456,27 @@ void GDScriptCache::remove_static_script(const String &p_fqcn) {
 	singleton->static_gdscript_cache.erase(p_fqcn);
 }
 
+#ifdef MUDLINE_ENABLED
+void GDScriptCache::release_startup_parsers() {
+	if (!singleton) {
+		return;
+	}
+	MutexLock lock(singleton->mutex);
+	if (singleton->cleared) {
+		return;
+	}
+	Vector<Ref<GDScriptParserRef>> refs;
+	for (const KeyValue<String, GDScriptParserRef *> &entry : singleton->parser_map) {
+		refs.push_back(Ref<GDScriptParserRef>(entry.value));
+	}
+	for (const Ref<GDScriptParserRef> &ref : refs) {
+		if (ref.is_valid()) {
+			ref->clear();
+		}
+	}
+}
+
+#endif
 void GDScriptCache::clear() {
 	if (singleton == nullptr) {
 		return;

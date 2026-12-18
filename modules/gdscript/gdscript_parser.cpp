@@ -218,7 +218,16 @@ GDScriptParser::~GDScriptParser() {
 	while (list != nullptr) {
 		Node *element = list;
 		list = list->next;
+#ifdef MUDLINE_ENABLED
+		element->~Node();
+	}
+	while (syntax_page) {
+		SyntaxPage *page = syntax_page;
+		syntax_page = page->previous;
+		munmap(page, PAGE_BYTES);
+#else
 		memdelete(element);
+#endif
 	}
 }
 
