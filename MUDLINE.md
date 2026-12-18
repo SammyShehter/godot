@@ -4,7 +4,7 @@ This unofficial branch builds on [Godot 4.8-stable](https://github.com/godotengi
 (`6b1d9928daae3867beddb1110a99468b4b09cf34`). It contains the engine changes for Mudline.
 The game, assets and prebuilt binaries are distributed separately.
 
-Keep using the standard Godot 4.8 editor. The changes are off by default.
+Keep using the standard Godot 4.8 editor. The Mudline-specific changes are off by default.
 Build with `mudline=yes` for a release template with GDScript and threads enabled.
 No additional patch script is needed. Select the resulting template in the
 platform's **Custom Template → Release** field before exporting a release build.
@@ -17,27 +17,29 @@ Set `MOLTENVK` to the path of the static `MoltenVK.xcframework` for the Intel bu
 ```sh
 scons platform=macos target=template_release arch=arm64 vulkan=no lto=none debug_symbols=no mudline=yes
 scons platform=macos target=template_release arch=x86_64 vulkan_sdk_path="$MOLTENVK" lto=none debug_symbols=no mudline=yes
-lipo -create bin/godot.macos.template_release.arm64 bin/godot.macos.template_release.x86_64 \
-    -output bin/godot_macos_release.universal
 ```
 
-Copy the installed 4.8 macOS template archive and replace its universal release
-executable. Keep the bundle structure, file modes and other archive entries intact.
+Godot 4.8 packages the two architectures separately. Use the 4.8 macOS
+template as a base and preserve both debug executables.
 
 ```sh
-python3 - <<'PY'
+python3 - <<'PACKAGE'
 from pathlib import Path
 from zipfile import ZipFile
 
 original = Path.home() / "Library/Application Support/Godot/export_templates/4.8.stable/macos.zip"
-slot = "macos_template.app/Contents/MacOS/godot_macos_release.universal"
-binary = Path("bin/godot_macos_release.universal").read_bytes()
+binaries = {
+    f"macos_template.app/Contents/MacOS/godot_macos_release.{arch}":
+        Path(f"bin/godot.macos.template_release.{arch}").read_bytes()
+    for arch in ("arm64", "x86_64")
+}
 with ZipFile(original) as src:
-    src.getinfo(slot)
+    if not binaries.keys() <= set(src.namelist()):
+        raise ValueError("Expected Godot 4.8 macOS templates")
     with ZipFile("bin/macos-mudline.zip", "w") as dst:
         for entry in src.infolist():
-            dst.writestr(entry, binary if entry.filename == slot else src.read(entry))
-PY
+            dst.writestr(entry, binaries[entry.filename] if entry.filename in binaries else src.read(entry))
+PACKAGE
 ```
 
 Use `bin/macos-mudline.zip` for macOS export.
@@ -75,5 +77,11 @@ Use `bin/godot.linuxbsd.template_release.x86_64` for Linux export.
 - Set `MUDLINE_PIPELINE_TRACE=1` to log Forward+ pipeline creation times.
   Unset the variable to disable tracing.
 
-For an unmodified comparison, rebuild from the same source with `mudline=no`.
-Keep the upstream tag as the baseline when reviewing or porting the changes.
+## Upstream patches
+
+This branch includes four upstream changes after the stable tag in all builds.
+They improve [moving instance updates](https://github.com/godotengine/godot/pull/126457),
+[culling work distribution](https://github.com/godotengine/godot/pull/126477),
+[MultiMesh fragment shaders](https://github.com/godotengine/godot/pull/126326)
+and [volumetric fog history](https://github.com/godotengine/godot/pull/126338).
+Use the original 4.8-stable tag for a stock comparison.
