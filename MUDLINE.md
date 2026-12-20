@@ -11,6 +11,9 @@ Build with `mudline=yes` for a release template with GDScript and threads enable
 No additional patch script is needed. Select the resulting template in the
 platform's **Custom Template → Release** field before exporting a release build.
 
+See the [performance notes](MUDLINE_PERFORMANCE.md) for comparative measurements,
+threading constraints and the checklist for updating this fork.
+
 ## macOS
 
 Run from the repository root on macOS with Xcode and SCons installed.
