@@ -64,6 +64,9 @@ def main() -> None:
         # Release templates with path overrides disabled look next to the executable.
         binary = project / args.binary.name
         shutil.copy2(args.binary, binary)
+        cache = project / ".godot" / "global_script_class_cache.cfg"
+        cache.parent.mkdir()
+        cache.write_text("list=[]\n", encoding="utf-8")
         (project / "project.godot").write_text(PROJECT, encoding="utf-8")
         (project / "probe.tscn").write_text(SCENE, encoding="utf-8")
         (project / "probe.gd").write_text(SCRIPT, encoding="utf-8")
@@ -77,6 +80,8 @@ def main() -> None:
         )
     print(result.stdout)
     result.check_returncode()
+    if "ERROR:" in result.stdout:
+        raise SystemExit("Godot reported an error")
     if "Reflection probe allocated textures" not in result.stdout:
         raise SystemExit("Probe allocation was not observed")
     leak = r'RIDs? of type "(Texture|Framebuffer)" (was|were) leaked'

@@ -16,6 +16,25 @@ template requires threads and GDScript. Keep the editor and template in sync for
 streamed assets. For an upstream comparison, first rebuild the asset set with
 ordinary imports. Keep a known-good executable and its compatible pack together.
 
+## Reflection atlas cleanup on macOS
+
+Both Metal runs used the same `Runtime.pck`. Each of five cycles created a
+`SubViewport` with its own `World3D`, a `ReflectionProbe` and a cube. Each cycle
+rendered 22 frames with the probe and another 10 after freeing the viewport.
+
+| Build | Texture RIDs reported as leaked at exit |
+|---|---:|
+| Stock Godot 4.7.2 `ed1daf0bf` | 35 |
+| Fork template `fb5713c63` with `mudline=yes` | 0 |
+
+In the fork template, the texture memory counter read 519,436,928 bytes with
+the probe active and returned to 2,947,712 bytes after teardown in every cycle.
+The stock count matches one cubemap and six shared face views per atlas.
+
+Commit `55cc454` extends the existing cleanup to editor and `mudline=no` builds.
+Those builds still need a runtime check. The [single-probe test](MUDLINE.md#streaming-and-renderer-changes)
+checks shutdown separately from this five-cycle measurement.
+
 ## A startup experiment that stayed out of the branch
 
 A local instrumented derivative of `fb5713c` reused parsed binary GDScript trees
