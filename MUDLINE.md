@@ -98,6 +98,15 @@ The 4.7 implementation of [texture accounting](https://github.com/godotengine/go
 only subtracts the bytes charged to each texture on allocation. Shared views
 and externally owned textures carry no charge.
 
+All RenderingDevice builds release the reflection atlas cubemap and its six
+shared views when the atlas is cleared. To check shutdown with a single
+ReflectionProbe, run the following on a graphical desktop using a standalone
+editor executable or a release template built with `mudline=no`.
+
+```sh
+python3 tests/servers/rendering/test_reflection_atlas.py /path/to/godot
+```
+
 ## Changes and diagnostics
 
 - **Rendering** defaults to a separate thread on macOS and when `SteamDeck=1` on
@@ -108,8 +117,8 @@ and externally owned textures carry no charge.
   window. macOS uses a dispatch timer and avoids a second 60 FPS limit in Metal.
   The last wait in microseconds is available as the `_mudline_render_wait_us`
   metadata entry on ProjectSettings.
-- **Memory** changes cover GDScript parser pages, startup parser cleanup, shader
-  variant storage and reflection atlas buffers. The GDScript VM publishes cached
+- **Memory** changes cover GDScript parser pages, startup parser cleanup and
+  shader variant storage. The GDScript VM publishes cached
   operators using atomic synchronization.
 - **macOS** drains a Metal autorelease pool on the render thread.
 - **Linux** shares parsed Vulkan vertex shaders and bounds the Wayland event
